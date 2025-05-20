@@ -22,7 +22,7 @@ import (
 const defaultLogDirectory = "/var/log"
 
 func newSysLogger(name string, errs chan<- error) (Logger, error) {
-	w, err := xsyslog.New(syslog.LOG_DAEMON|syslog.LOG_INFO, name)
+	w, err := xsyslog.New(syslog.LOG_DAEMON|syslog.LOG_NOTICE, name)
 	if err != nil {
 		return nil, err
 	}
