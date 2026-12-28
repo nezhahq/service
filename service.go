@@ -88,6 +88,13 @@ const (
 	optionLimitNOFILEDefault = -1 // -1 = don't set in configuration
 	optionRestart            = "Restart"
 
+	optionRestartSec                = "RestartSec"
+	optionRestartSecDefault         = 5
+	optionStartLimitIntervalSec     = "StartLimitIntervalSec"
+	optionStartLimitIntervalDefault = 60
+	optionStartLimitBurst           = "StartLimitBurst"
+	optionStartLimitBurstDefault    = 10
+
 	optionSuccessExitStatus = "SuccessExitStatus"
 
 	optionSystemdScript = "SystemdScript"
@@ -193,8 +200,11 @@ func New(i Interface, c *Config) (Service, error) {
 //    - LogDirectory string(/var/log)           - The path to the log files directory
 //
 //  * Linux (systemd)
-//    - LimitNOFILE   int    (-1)               - Maximum open files (ulimit -n)
+//    - LimitNOFILE           int ( -1 )        - Maximum open files (ulimit -n)
 //                                                (https://serverfault.com/questions/628610/increasing-nproc-for-processes-launched-by-systemd-on-centos-7)
+//    - RestartSec            int ( 5 )         - Seconds to sleep before restarting a service.
+//    - StartLimitIntervalSec int ( 60 )        - Start rate limit interval in [Unit], seconds.
+//    - StartLimitBurst       int ( 10 )        - Start rate limit burst count in [Unit].
 //  * Windows
 //    - DelayedAutoStart  bool (false)                - After booting, start this service after some delay.
 //    - Password  string ()                           - Password to use when interfacing with the system service manager.

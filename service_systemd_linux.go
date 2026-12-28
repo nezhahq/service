@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -161,31 +162,7 @@ func (s *systemd) Install() error {
 		return err
 	}
 
-	var to = &struct {
-		*Config
-		Path                 string
-		HasOutputFileSupport bool
-		ReloadSignal         string
-		PIDFile              string
-		LimitNOFILE          int
-		Restart              string
-		SuccessExitStatus    string
-		LogOutput            bool
-		LogDirectory         string
-	}{
-		s.Config,
-		path,
-		s.hasOutputFileSupport(),
-		s.Option.string(optionReloadSignal, ""),
-		s.Option.string(optionPIDFile, ""),
-		s.Option.int(optionLimitNOFILE, optionLimitNOFILEDefault),
-		s.Option.string(optionRestart, "always"),
-		s.Option.string(optionSuccessExitStatus, ""),
-		s.Option.bool(optionLogOutput, optionLogOutputDefault),
-		s.Option.string(optionLogDirectory, defaultLogDirectory),
-	}
-
-	err = s.template().Execute(f, to)
+	err = s.renderUnit(f, path)
 	if err != nil {
 		return err
 	}
@@ -196,6 +173,53 @@ func (s *systemd) Install() error {
 	}
 
 	return s.run("daemon-reload")
+}
+
+func (s *systemd) renderUnit(w io.Writer, path string) error {
+	restartSec := s.Option.int(optionRestartSec, optionRestartSecDefault)
+	if restartSec < 0 {
+		restartSec = optionRestartSecDefault
+	}
+	startLimitIntervalSec := s.Option.int(optionStartLimitIntervalSec, optionStartLimitIntervalDefault)
+	if startLimitIntervalSec < 0 {
+		startLimitIntervalSec = optionStartLimitIntervalDefault
+	}
+	startLimitBurst := s.Option.int(optionStartLimitBurst, optionStartLimitBurstDefault)
+	if startLimitBurst < 0 {
+		startLimitBurst = optionStartLimitBurstDefault
+	}
+
+	var to = &struct {
+		*Config
+		Path                  string
+		HasOutputFileSupport  bool
+		ReloadSignal          string
+		PIDFile               string
+		LimitNOFILE           int
+		Restart               string
+		RestartSec            int
+		StartLimitIntervalSec int
+		StartLimitBurst       int
+		SuccessExitStatus     string
+		LogOutput             bool
+		LogDirectory          string
+	}{
+		s.Config,
+		path,
+		s.hasOutputFileSupport(),
+		s.Option.string(optionReloadSignal, ""),
+		s.Option.string(optionPIDFile, ""),
+		s.Option.int(optionLimitNOFILE, optionLimitNOFILEDefault),
+		s.Option.string(optionRestart, "always"),
+		restartSec,
+		startLimitIntervalSec,
+		startLimitBurst,
+		s.Option.string(optionSuccessExitStatus, ""),
+		s.Option.bool(optionLogOutput, optionLogOutputDefault),
+		s.Option.string(optionLogDirectory, defaultLogDirectory),
+	}
+
+	return s.template().Execute(w, to)
 }
 
 func (s *systemd) Uninstall() error {
@@ -301,12 +325,12 @@ func (s *systemd) runAction(action string) error {
 const systemdScript = `[Unit]
 Description={{.Description}}
 ConditionFileIsExecutable={{.Path|cmdEscape}}
-{{range $i, $dep := .Dependencies}} 
-{{$dep}} {{end}}
-
+StartLimitIntervalSec={{.StartLimitIntervalSec}}
+StartLimitBurst={{.StartLimitBurst}}
+{{range $i, $dep := .Dependencies -}}
+{{$dep}}
+{{end}}
 [Service]
-StartLimitInterval=5
-StartLimitBurst=10
 ExecStart={{.Path|cmdEscape}}{{range .Arguments}} {{.|cmd}}{{end}}
 {{if .ChRoot}}RootDirectory={{.ChRoot|cmd}}{{end}}
 {{if .WorkingDirectory}}WorkingDirectory={{.WorkingDirectory|cmdEscape}}{{end}}
@@ -320,7 +344,7 @@ StandardError=file:{{.LogDirectory}}/{{.Name}}.err
 {{if gt .LimitNOFILE -1 }}LimitNOFILE={{.LimitNOFILE}}{{end}}
 {{if .Restart}}Restart={{.Restart}}{{end}}
 {{if .SuccessExitStatus}}SuccessExitStatus={{.SuccessExitStatus}}{{end}}
-RestartSec=30
+RestartSec={{.RestartSec}}
 EnvironmentFile=-/etc/sysconfig/{{.Name}}
 
 {{range $k, $v := .EnvVars -}}
